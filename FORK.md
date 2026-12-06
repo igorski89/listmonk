@@ -353,9 +353,11 @@ Tests: storetest cases on both backends for each store change
 (mutation-checked on SQLite), `TestQueryOneConn` and
 `TestExportReadOnly` (Postgres). Parity session: a list-scoped manager
 (`scope-*`: own vs shared subscribers and campaigns, by query, by
-bounces) and the public form for a new vs a confirmed e-mail. Against
+bounces, with the admin's same call as a positive control) and the public form for a new vs a confirmed e-mail. Against
 `e02fe0e3` these steps show exactly the fixes; against `185b0a6f` they
 match upstream (remaining diffs: upstream's admin UI changes not taken).
+On SQLite, .9 vs .8 differs only in these steps and the opt-in campaign
+links; the OIDC + api_jwt session passes.
 
 Not taken: the MCP endpoint (`e25b209b`), settings validation
 (`d84f9289`), campaigns with deleted lists (`8f154870`), UI changes.

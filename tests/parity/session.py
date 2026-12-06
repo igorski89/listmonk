@@ -512,6 +512,9 @@ if isinstance(rm, dict):
          {"email": "scope-shared@example.com", "source": "scope", "type": "soft", "meta": {}})
     call("scope-bounce-blocklist", "PUT", "/api/bounces/blocklist?source=scope", auth=mauth)
     call("scope-shared-after-bounce", "GET", f"/api/subscribers/{shared}")
+    # Positive control: the same call by the admin does blocklist it.
+    call("scope-bounce-blocklist-admin", "PUT", "/api/bounces/blocklist?source=scope")
+    call("scope-shared-after-admin-bounce", "GET", f"/api/subscribers/{shared}")
 
     # Campaigns on l4 only and on l4 + l3.
     camp = {"subject": "Scoped", "from_email": "Parity <parity@example.com>", "content_type": "richtext",
