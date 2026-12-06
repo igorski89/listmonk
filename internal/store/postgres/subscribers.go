@@ -132,7 +132,10 @@ func (s subscribers) Query(ctx context.Context, f store.SubscriberFilter, srt st
 	if err := tx.SelectContext(ctx, &out, stmt, pq.Array(listIDs), subStatus, f.Search, p.Offset, p.Limit, f.Status); err != nil {
 		return nil, 0, wrap(err)
 	}
-	if err := s.loadLists(out); err != nil {
+	// Load the lists on the transaction's connection: taking a second
+	// connection while holding this one deadlocks a full pool
+	// (knadh/listmonk#3380, upstream 479ac76b).
+	if err := wrap(loadSubscriberLists(out, tx.StmtxContext(ctx, s.q.GetSubscriberListsLazy))); err != nil {
 		return nil, 0, err
 	}
 	return out, total, nil
