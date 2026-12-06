@@ -342,6 +342,15 @@ call("public-subscribe", "POST", "/api/public/subscription",
 hana = data(call("subs-hana", "GET", "/api/subscribers?search=hana", record=False))["results"][0]
 call("public-optin-page", "GET", f"/subscription/optin/{hana['uuid']}", auth=False)
 call("public-optin-confirm", "POST", f"/subscription/optin/{hana['uuid']}", form={"confirm": "true"}, auth=False)
+# Same answer for a new and an already confirmed e-mail (upstream fe17f88c).
+call("public-confirmed-sub", "POST", "/api/subscribers",
+     {"email": "jo@example.com", "name": "Jo", "status": "enabled", "lists": [l3], "preconfirm_subscriptions": True})
+call("public-subscribe-confirmed", "POST", "/api/public/subscription",
+     {"email": "jo@example.com", "name": "Jo", "list_uuids": [data(call("l3-uuid", "GET", f"/api/lists/{l3}", record=False))["uuid"]]},
+     auth=False)
+call("public-subscribe-new", "POST", "/api/public/subscription",
+     {"email": "ivo@example.com", "name": "Ivo", "list_uuids": [data(call("l3-uuid", "GET", f"/api/lists/{l3}", record=False))["uuid"]]},
+     auth=False)
 c1d = data(call("c1", "GET", f"/api/campaigns/{c1}", record=False))
 anna = data(call("anna", "GET", f"/api/subscribers/{s1}", record=False))
 call("public-sub-page", "GET", f"/subscription/{c1d['uuid']}/{anna['uuid']}", auth=False)
@@ -459,6 +468,67 @@ if isinstance(ru, dict):
     call("restricted-delete-list", "DELETE", f"/api/lists/{l3}", auth=rauth)
     call("restricted-delete-lists-query", "DELETE", "/api/lists?query=Weekly", auth=rauth)
     call("user-api-restricted-delete", "DELETE", f"/api/users/{ru['id']}")
+
+# ---------------------------------------------------------------- list-scoped manager (upstream a624ce7c)
+# r_list grants list:get + list:manage on l4 only. A subscriber or campaign
+# also on l3 is shared: reads and list membership changes need one
+# permitted list; global changes (update, patch, delete, blocklist, bounce
+# deletion, campaign edits/deletes) need all of them.
+r_mgr = data(call("role-scoped-mgr-create", "POST", "/api/roles/users",
+                  {"name": "Scoped manager", "permissions": ["subscribers:get", "subscribers:manage", "campaigns:get",
+                                                             "campaigns:manage", "bounces:get", "bounces:manage"]}))
+r_mgr = r_mgr["id"] if isinstance(r_mgr, dict) else 0
+rm = data(call("user-api-mgr-create", "POST", "/api/users",
+               {"username": "scopedmgr", "type": "api", "name": "Scoped manager", "user_role_id": r_mgr,
+                "list_role_id": r_list, "status": "enabled"}))
+if isinstance(rm, dict):
+    mauth = "Basic " + base64.b64encode(f"scopedmgr:{rm['password']}".encode()).decode()
+    own = data(call("scope-sub-own", "POST", "/api/subscribers",
+                    {"email": "scope-own@example.com", "name": "Zebrascope Own", "status": "enabled",
+                     "lists": [l4], "preconfirm_subscriptions": True}))["id"]
+    shared = data(call("scope-sub-shared", "POST", "/api/subscribers",
+                       {"email": "scope-shared@example.com", "name": "Zebrascope Shared", "status": "enabled",
+                        "lists": [l3, l4], "preconfirm_subscriptions": True}))["id"]
+    for sid, nm in [(shared, "shared"), (own, "own")]:
+        call(f"scope-{nm}-get", "GET", f"/api/subscribers/{sid}", auth=mauth)
+        call(f"scope-{nm}-put", "PUT", f"/api/subscribers/{sid}",
+             {"email": f"scope-{nm}@example.com", "name": f"Zebrascope {nm} renamed", "status": "enabled",
+              "lists": [l4], "preconfirm_subscriptions": True}, auth=mauth)
+        call(f"scope-{nm}-patch", "PATCH", f"/api/subscribers/{sid}", {"name": f"Zebrascope {nm} patched"}, auth=mauth)
+        call(f"scope-{nm}-bounces-delete", "DELETE", f"/api/subscribers/{sid}/bounces", auth=mauth)
+        call(f"scope-{nm}-lists-add", "PUT", "/api/subscribers/lists",
+             {"ids": [sid], "action": "add", "target_list_ids": [l4], "status": "confirmed"}, auth=mauth)
+    call("scope-shared-blocklist", "PUT", f"/api/subscribers/{shared}/blocklist", auth=mauth)
+    call("scope-shared-delete", "DELETE", f"/api/subscribers/{shared}", auth=mauth)
+    call("scope-blocklist-query", "PUT", "/api/subscribers/query/blocklist",
+         {"search": "Zebrascope", "list_ids": [l4]}, auth=mauth)
+    call("scope-subs-after-blocklist", "GET", "/api/subscribers?search=Zebrascope&order_by=email&order=asc")
+    call("scope-delete-query", "POST", "/api/subscribers/query/delete",
+         {"search": "Zebrascope", "list_ids": [l4]}, auth=mauth)
+    call("scope-subs-after-delete", "GET", "/api/subscribers?search=Zebrascope&order_by=email&order=asc")
+
+    # Bounces: blocklisting is global, so a shared subscriber stays.
+    call("scope-bounce-shared", "POST", "/webhooks/bounce",
+         {"email": "scope-shared@example.com", "source": "scope", "type": "soft", "meta": {}})
+    call("scope-bounce-blocklist", "PUT", "/api/bounces/blocklist?source=scope", auth=mauth)
+    call("scope-shared-after-bounce", "GET", f"/api/subscribers/{shared}")
+
+    # Campaigns on l4 only and on l4 + l3.
+    camp = {"subject": "Scoped", "from_email": "Parity <parity@example.com>", "content_type": "richtext",
+            "messenger": "email", "type": "regular", "body": "<p>scoped</p>", "template_id": t_camp}
+    c_own = data(call("scope-camp-own", "POST", "/api/campaigns", dict(camp, name="Scope own", lists=[l4])))["id"]
+    c_mixed = data(call("scope-camp-mixed", "POST", "/api/campaigns", dict(camp, name="Scope mixed", lists=[l3, l4])))["id"]
+    for cid, nm in [(c_mixed, "mixed"), (c_own, "own")]:
+        call(f"scope-camp-{nm}-get", "GET", f"/api/campaigns/{cid}", auth=mauth)
+        call(f"scope-camp-{nm}-put", "PUT", f"/api/campaigns/{cid}",
+             dict(camp, name=f"Scope {nm} renamed", lists=[l4]), auth=mauth)
+    call("scope-camp-mixed-delete", "DELETE", f"/api/campaigns/{c_mixed}", auth=mauth)
+    call("scope-camp-bulk-delete", "DELETE", f"/api/campaigns?id={c_mixed}&id={c_own}", auth=mauth)
+    call("scope-camps-after", "GET", "/api/campaigns?query=Scope&order_by=name&order=asc&no_body=true")
+    call("scope-camp-mixed-cleanup", "DELETE", f"/api/campaigns/{c_mixed}")
+    call("scope-shared-cleanup", "DELETE", f"/api/subscribers/{shared}")
+    call("user-api-mgr-delete", "DELETE", f"/api/users/{rm['id']}")
+call("role-scoped-mgr-delete", "DELETE", f"/api/roles/{r_mgr}")
 
 call("role-delete", "DELETE", f"/api/roles/{r_list}")
 call("user-delete", "DELETE", f"/api/users/{u1}")

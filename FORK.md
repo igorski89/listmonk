@@ -318,6 +318,48 @@ exercise:
 
 ## Upstream merges
 
+### Backports from upstream master `185b0a6f` (release .9, 2026-12-06)
+
+Picked commits, not a merge (upstream's later commits touch
+`internal/core` queries the fork moved into the store, so each is
+ported). The parity baseline stays `e02fe0e3`.
+
+- `a624ce7c` list permission gaps. Global changes need access to ALL of
+  a subscriber's lists: update, PATCH, delete, blocklist, deleting its
+  bounces or activity, blocklist by bounces, and delete/blocklist by
+  query (subscribers on a list outside the user's are skipped). Reads,
+  list membership changes, the opt-in resend (now only about the user's
+  lists) and test/tx recipients still need one list. Campaign edits,
+  status changes and deletes need all of the campaign's lists; bulk
+  delete skips the others. Store: `Subscribers.HasLists`,
+  `Campaigns.HasLists` (`all`), `Subscribers.Blocklist/DeleteByFilter`
+  (`within` scope); `Campaigns.DeleteMany` and
+  `Bounces.BlocklistSubscribers` scopes need every list.
+- `fe17f88c` the public subscription form/API's `has_optin` no longer
+  reveals whether an e-mail is already subscribed/confirmed: it says
+  whether the requested lists include a double opt-in list.
+  `Lists.ByOptin` takes UUIDs; empty opt-in type = any.
+- `5382d2c3` opt-in campaign links survive the rich text editor
+  (cherry-picked).
+- `f3cd0ee6` opt-in IP logging handles IPv6 (cherry-picked).
+- `479ac76b` Postgres store: subscriber queries load lists on their
+  read-only transaction's connection (pool deadlock, #3380). SQLite
+  wasn't affected.
+- `14035ecb` Postgres store: export batches (which carry the raw
+  expression) run in read-only transactions, on the request context;
+  the leaked prepared statement is gone. CSV write errors are returned.
+
+Tests: storetest cases on both backends for each store change
+(mutation-checked on SQLite), `TestQueryOneConn` and
+`TestExportReadOnly` (Postgres). Parity session: a list-scoped manager
+(`scope-*`: own vs shared subscribers and campaigns, by query, by
+bounces) and the public form for a new vs a confirmed e-mail. Against
+`e02fe0e3` these steps show exactly the fixes; against `185b0a6f` they
+match upstream (remaining diffs: upstream's admin UI changes not taken).
+
+Not taken: the MCP endpoint (`e25b209b`), settings validation
+(`d84f9289`), campaigns with deleted lists (`8f154870`), UI changes.
+
 ### upstream master `e02fe0e3` (2026-11-24)
 
 5 commits, merged unchanged (no store-layer work needed): login attempts
