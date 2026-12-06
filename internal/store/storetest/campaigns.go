@@ -225,12 +225,19 @@ func testCampaigns(t *testing.T, st store.Store) {
 	eq(t, total, 2, "query total")
 	eq(t, campNames(out), []string{"Spring sale"}, "query page")
 
-	has, err := C.HasLists(ctx, one.ID, []int{f.pubSingle.ID})
+	has, err := C.HasLists(ctx, one.ID, []int{f.pubSingle.ID}, false)
 	must(t, err)
 	eq(t, has, false, "has lists: no")
-	has, err = C.HasLists(ctx, one.ID, []int{f.pubSingle.ID, f.pubDouble.ID})
+	has, err = C.HasLists(ctx, one.ID, []int{f.pubSingle.ID, f.pubDouble.ID}, false)
 	must(t, err)
 	eq(t, has, true, "has lists: yes")
+	// all: one is on privSingle and pubDouble.
+	has, err = C.HasLists(ctx, one.ID, []int{f.pubSingle.ID, f.pubDouble.ID}, true)
+	must(t, err)
+	eq(t, has, false, "has all lists: privSingle not permitted")
+	has, err = C.HasLists(ctx, one.ID, []int{f.privSingle.ID, f.pubDouble.ID}, true)
+	must(t, err)
+	eq(t, has, true, "has all lists: yes")
 
 	// Archive.
 	must(t, C.SetArchive(ctx, two.ID, store.ArchiveSettings{Enabled: true, Slug: "autumn", TemplateID: arch.ID, Meta: models.JSON{"name": "Reader"}}))
@@ -252,6 +259,9 @@ func testCampaigns(t *testing.T, st store.Store) {
 	n, err := C.DeleteMany(ctx, store.CampaignFilter{Search: "autumn", Scope: scope(f.pubDouble.ID)})
 	must(t, err)
 	eq(t, n, 0, "delete many outside scope")
+	n, err = C.DeleteMany(ctx, store.CampaignFilter{IDs: []int{one.ID}, Scope: scope(f.pubDouble.ID)})
+	must(t, err)
+	eq(t, n, 0, "delete many: a campaign on a list outside the scope")
 	n, err = C.DeleteMany(ctx, store.CampaignFilter{Search: "autumn", Scope: all})
 	must(t, err)
 	eq(t, n, 1, "delete many by search")
@@ -468,9 +478,17 @@ func testBounces(t *testing.T, st store.Store) {
 	must(t, B.BlocklistSubscribers(ctx, store.BounceFilter{Scope: all}))
 	s, _ = st.Subscribers().Get(ctx, store.SubscriberRef{ID: f.cara.ID})
 	eq(t, s.Status, "enabled", "nothing selected")
-	must(t, B.BlocklistSubscribers(ctx, store.BounceFilter{All: true, Type: "soft", Scope: all}))
+	// Within a scope, only subscribers with no list outside it: cara is
+	// only on privSingle, anna also on pubDouble.
+	must(t, rec("anna@example.com", "", "soft", none))
+	must(t, B.BlocklistSubscribers(ctx, store.BounceFilter{All: true, Type: "soft", Scope: scope(f.privSingle.ID)}))
 	s, _ = st.Subscribers().Get(ctx, store.SubscriberRef{ID: f.cara.ID})
 	eq(t, s.Status, "blocklisted", "blocklist by bounce filter")
+	s, _ = st.Subscribers().Get(ctx, store.SubscriberRef{ID: f.anna.ID})
+	eq(t, s.Status, "enabled", "bounce blocklist: on a list outside the scope")
+	must(t, B.BlocklistSubscribers(ctx, store.BounceFilter{All: true, Type: "soft", Scope: all}))
+	s, _ = st.Subscribers().Get(ctx, store.SubscriberRef{ID: f.anna.ID})
+	eq(t, s.Status, "blocklisted", "bounce blocklist, all lists")
 
 	// Delete.
 	n, err := B.Delete(ctx, store.BounceFilter{Scope: all})
@@ -482,7 +500,7 @@ func testBounces(t *testing.T, st store.Store) {
 	must(t, B.DeleteForSubscriber(ctx, store.SubscriberRef{ID: f.cara.ID}))
 	n, err = B.Delete(ctx, store.BounceFilter{All: true, Scope: all})
 	must(t, err)
-	eq(t, n, 2, "delete all remaining (ben's two)")
+	eq(t, n, 3, "delete all remaining (ben's two, anna's)")
 }
 
 func out0(t *testing.T, B store.BounceStore) models.Bounce {

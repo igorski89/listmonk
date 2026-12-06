@@ -39,9 +39,9 @@ func (c *Core) GetSubscriber(id int, uuid, email string) (models.Subscriber, err
 	return out, nil
 }
 
-// HasSubscriberLists checks if the given subscribers have at least one of the given lists.
-func (c *Core) HasSubscriberLists(subIDs []int, listIDs []int) (map[int]bool, error) {
-	out, err := c.st.Subscribers().HasLists(bg, subIDs, listIDs)
+// HasSubscriberLists checks for a permitted list, optionally requiring all lists to be permitted.
+func (c *Core) HasSubscriberLists(subIDs []int, listIDs []int, requireAll bool) (map[int]bool, error) {
+	out, err := c.st.Subscribers().HasLists(bg, subIDs, listIDs, requireAll)
 	if err != nil {
 		c.log.Printf("error fetching subscriber: %v", err)
 		return nil, echo.NewHTTPError(http.StatusInternalServerError,
@@ -307,9 +307,10 @@ func (c *Core) BlocklistSubscribers(subIDs []int) error {
 }
 
 // BlocklistSubscribersByQuery blocklists the given list of subscribers.
-func (c *Core) BlocklistSubscribersByQuery(searchStr, queryExp string, listIDs []int, subStatus, subscriberStatus string) error {
+// Only subscribers with no list outside permittedListIDs (nil = all) are blocklisted.
+func (c *Core) BlocklistSubscribersByQuery(searchStr, queryExp string, listIDs []int, subStatus, subscriberStatus string, permittedListIDs []int) error {
 	f := store.SubscriberFilter{Search: searchStr, Expr: sanitizeSQLExp(queryExp), ListIDs: listIDs, SubscriptionStatus: subStatus, Status: subscriberStatus}
-	if _, err := c.st.Subscribers().BlocklistByFilter(bg, f); err != nil {
+	if _, err := c.st.Subscribers().BlocklistByFilter(bg, f, scopeOf(permittedListIDs == nil, permittedListIDs)); err != nil {
 		c.log.Printf("error blocklisting subscribers: %v", err)
 		return echo.NewHTTPError(http.StatusInternalServerError,
 			c.i18n.Ts("subscribers.errorBlocklisting", "error", pqErrMsg(err)))
@@ -330,9 +331,10 @@ func (c *Core) DeleteSubscribers(subIDs []int, subUUIDs []string) error {
 }
 
 // DeleteSubscribersByQuery deletes subscribers by a given arbitrary query expression.
-func (c *Core) DeleteSubscribersByQuery(searchStr, queryExp string, listIDs []int, subStatus, subscriberStatus string) error {
+// Only subscribers with no list outside permittedListIDs (nil = all) are deleted.
+func (c *Core) DeleteSubscribersByQuery(searchStr, queryExp string, listIDs []int, subStatus, subscriberStatus string, permittedListIDs []int) error {
 	f := store.SubscriberFilter{Search: searchStr, Expr: sanitizeSQLExp(queryExp), ListIDs: listIDs, SubscriptionStatus: subStatus, Status: subscriberStatus}
-	_, err := c.st.Subscribers().DeleteByFilter(bg, f)
+	_, err := c.st.Subscribers().DeleteByFilter(bg, f, scopeOf(permittedListIDs == nil, permittedListIDs))
 	if err != nil {
 		c.log.Printf("error deleting subscribers: %v", err)
 		return echo.NewHTTPError(http.StatusInternalServerError,

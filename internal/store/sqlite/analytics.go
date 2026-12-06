@@ -488,7 +488,10 @@ func (s bounces) BlocklistSubscribers(ctx context.Context, f store.BounceFilter)
 	}
 	return s.inTx(ctx, func(tx *sqlx.Tx) error {
 		var ids []int
-		if err := tx.SelectContext(ctx, &ids, `SELECT DISTINCT subscriber_id FROM bounces WHERE `+bounceWhere,
+		// Blocklisting is global: also no list outside the scope.
+		if err := tx.SelectContext(ctx, &ids, `SELECT DISTINCT subscriber_id FROM bounces WHERE `+bounceWhere+`
+			AND (?6 OR NOT EXISTS (SELECT 1 FROM subscriber_lists WHERE subscriber_id = bounces.subscriber_id
+				AND list_id NOT IN (SELECT value FROM json_each(?7))))`,
 			ints(f.IDs), f.All, f.CampaignID, f.Source, f.Type, f.Scope.All, ints(f.Scope.IDs)); err != nil {
 			return wrap(err)
 		}

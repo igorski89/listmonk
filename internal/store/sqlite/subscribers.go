@@ -205,14 +205,16 @@ func (s *Store) filterIDs(ctx context.Context, f store.SubscriberFilter) ([]int,
 	return ids, nil
 }
 
-func (s subscribers) HasLists(ctx context.Context, subIDs, listIDs []int) (map[int]bool, error) {
+func (s subscribers) HasLists(ctx context.Context, subIDs, listIDs []int, all bool) (map[int]bool, error) {
 	res := []struct {
 		SubID int  `db:"subscriber_id"`
 		Has   bool `db:"has"`
 	}{}
 	if err := s.r.SelectContext(ctx, &res, `SELECT s.id AS subscriber_id, EXISTS (
-		SELECT 1 FROM subscriber_lists sl WHERE sl.subscriber_id = s.id AND sl.list_id IN (SELECT value FROM json_each(?2))) AS has
-		FROM subscribers s WHERE s.id IN (SELECT value FROM json_each(?1))`, ints(subIDs), ints(listIDs)); err != nil {
+		SELECT 1 FROM subscriber_lists sl WHERE sl.subscriber_id = s.id AND sl.list_id IN (SELECT value FROM json_each(?2)))
+		AND (NOT ?3 OR NOT EXISTS (SELECT 1 FROM subscriber_lists sl WHERE sl.subscriber_id = s.id
+			AND sl.list_id NOT IN (SELECT value FROM json_each(?2)))) AS has
+		FROM subscribers s WHERE s.id IN (SELECT value FROM json_each(?1))`, ints(subIDs), ints(listIDs), all); err != nil {
 		return nil, wrap(err)
 	}
 	out := make(map[int]bool, len(res))
@@ -569,12 +571,30 @@ func (s subscribers) Blocklist(ctx context.Context, ids []int) error {
 	return s.inTx(ctx, func(tx *sqlx.Tx) error { return blocklistIDs(ctx, tx, ids) })
 }
 
-func (s subscribers) BlocklistByFilter(ctx context.Context, f store.SubscriberFilter) (int, error) {
+func (s subscribers) BlocklistByFilter(ctx context.Context, f store.SubscriberFilter, within store.ListScope) (int, error) {
 	ids, err := s.filterIDs(ctx, f)
 	if err != nil || len(ids) == 0 {
 		return 0, err
 	}
-	return len(ids), s.inTx(ctx, func(tx *sqlx.Tx) error { return blocklistIDs(ctx, tx, ids) })
+	return len(ids), s.inTx(ctx, func(tx *sqlx.Tx) error {
+		ids, err := idsWithin(ctx, tx, ids, within)
+		if err != nil {
+			return err
+		}
+		return blocklistIDs(ctx, tx, ids)
+	})
+}
+
+// idsWithin keeps the subscribers with no list outside within.
+func idsWithin(ctx context.Context, tx *sqlx.Tx, ids []int, within store.ListScope) ([]int, error) {
+	if within.All || len(ids) == 0 {
+		return ids, nil
+	}
+	var out []int
+	err := tx.SelectContext(ctx, &out, `SELECT value FROM json_each(?1) WHERE NOT EXISTS (
+		SELECT 1 FROM subscriber_lists WHERE subscriber_id = value AND list_id NOT IN (SELECT value FROM json_each(?2)))`,
+		ints(ids), ints(within.IDs))
+	return out, wrap(err)
 }
 
 func (s subscribers) Delete(ctx context.Context, ids []int, uuids []string) error {
@@ -583,15 +603,19 @@ func (s subscribers) Delete(ctx context.Context, ids []int, uuids []string) erro
 	return wrap(err)
 }
 
-func (s subscribers) DeleteByFilter(ctx context.Context, f store.SubscriberFilter) (int, error) {
+func (s subscribers) DeleteByFilter(ctx context.Context, f store.SubscriberFilter, within store.ListScope) (int, error) {
 	ids, err := s.filterIDs(ctx, f)
 	if err != nil || len(ids) == 0 {
 		return 0, err
 	}
-	if _, err := s.w.ExecContext(ctx, `DELETE FROM subscribers WHERE id IN (SELECT value FROM json_each(?1))`, ints(ids)); err != nil {
-		return 0, wrap(err)
-	}
-	return len(ids), nil
+	return len(ids), s.inTx(ctx, func(tx *sqlx.Tx) error {
+		ids, err := idsWithin(ctx, tx, ids, within)
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `DELETE FROM subscribers WHERE id IN (SELECT value FROM json_each(?1))`, ints(ids))
+		return wrap(err)
+	})
 }
 
 func (s subscribers) DeleteOrphans(ctx context.Context) (int, error) {

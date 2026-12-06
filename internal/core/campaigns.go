@@ -230,9 +230,9 @@ func (c *Core) DeleteCampaigns(ids []int, query string, statuses, tags []string,
 	return nil
 }
 
-// CampaignHasLists checks if a campaign has any of the given list IDs.
-func (c *Core) CampaignHasLists(id int, listIDs []int) (bool, error) {
-	has, err := c.st.Campaigns().HasLists(bg, id, listIDs)
+// CampaignHasLists checks for a permitted list, optionally requiring all lists to be permitted.
+func (c *Core) CampaignHasLists(id int, listIDs []int, requireAll bool) (bool, error) {
+	has, err := c.st.Campaigns().HasLists(bg, id, listIDs, requireAll)
 	if err != nil {
 		c.log.Printf("error checking campaign lists: %v", err)
 		return false, echo.NewHTTPError(http.StatusInternalServerError,

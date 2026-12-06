@@ -95,11 +95,14 @@ type CampaignStore interface {
 	// Delete deletes one campaign; ErrNotFound if missing.
 	Delete(ctx context.Context, id int) error
 
-	// DeleteMany deletes the campaigns matching f; returns how many.
+	// DeleteMany deletes the campaigns matching f; returns how many. Out
+	// of an All scope, only campaigns with no list outside f.Scope.
 	DeleteMany(ctx context.Context, f CampaignFilter) (int, error)
 
-	// HasLists reports whether the campaign targets any of listIDs.
-	HasLists(ctx context.Context, id int, listIDs []int) (bool, error)
+	// HasLists reports whether the campaign targets any of listIDs and,
+	// with all, no list outside them (changes need access to every list;
+	// upstream a624ce7c).
+	HasLists(ctx context.Context, id int, listIDs []int, all bool) (bool, error)
 
 	// RunningStats returns send progress for running campaigns in scope.
 	RunningStats(ctx context.Context, scope ListScope) ([]models.CampaignStats, error)

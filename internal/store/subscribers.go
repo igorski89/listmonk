@@ -144,8 +144,10 @@ type SubscriberStore interface {
 	// order (keyset pagination for streaming large exports).
 	Export(ctx context.Context, f SubscriberFilter) (func(afterID, limit int) ([]models.SubscriberExport, error), error)
 
-	// HasLists reports, per subscriber ID, whether it is on any of listIDs.
-	HasLists(ctx context.Context, subIDs, listIDs []int) (map[int]bool, error)
+	// HasLists reports, per subscriber ID, whether it is on any of
+	// listIDs and, with all, on no list outside them (global changes to a
+	// subscriber need access to every list it is on; upstream a624ce7c).
+	HasLists(ctx context.Context, subIDs, listIDs []int, all bool) (map[int]bool, error)
 
 	// Lists returns the lists a subscriber is on, narrowed by the given
 	// lists (IDs or UUIDs; both empty = all), subscription status and list
@@ -192,12 +194,15 @@ type SubscriberStore interface {
 	// Blocklist blocklists subscribers and marks all their subscriptions
 	// unsubscribed. The ...ByFilter methods here and in
 	// SubscriptionStore return how many subscribers the filter matched.
+	// BlocklistByFilter and DeleteByFilter act only on the matched
+	// subscribers with no list outside within (within.All: no limit), as
+	// these are global changes (upstream a624ce7c).
 	Blocklist(ctx context.Context, ids []int) error
-	BlocklistByFilter(ctx context.Context, f SubscriberFilter) (int, error)
+	BlocklistByFilter(ctx context.Context, f SubscriberFilter, within ListScope) (int, error)
 
 	// Delete deletes subscribers by ID and/or UUID.
 	Delete(ctx context.Context, ids []int, uuids []string) error
-	DeleteByFilter(ctx context.Context, f SubscriberFilter) (int, error)
+	DeleteByFilter(ctx context.Context, f SubscriberFilter, within ListScope) (int, error)
 
 	// Maintenance: delete subscribers on no list / blocklisted ones.
 	DeleteOrphans(ctx context.Context) (int, error)

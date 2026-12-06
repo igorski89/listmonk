@@ -209,12 +209,12 @@ func (s subscribers) Export(ctx context.Context, f store.SubscriberFilter) (func
 	}, nil
 }
 
-func (s subscribers) HasLists(ctx context.Context, subIDs, listIDs []int) (map[int]bool, error) {
+func (s subscribers) HasLists(ctx context.Context, subIDs, listIDs []int, all bool) (map[int]bool, error) {
 	res := []struct {
 		SubID int  `db:"subscriber_id"`
 		Has   bool `db:"has"`
 	}{}
-	if err := s.q.HasSubscriberLists.SelectContext(ctx, &res, pq.Array(subIDs), pq.Array(listIDs)); err != nil {
+	if err := s.q.HasSubscriberLists.SelectContext(ctx, &res, pq.Array(subIDs), pq.Array(listIDs), all); err != nil {
 		return nil, wrap(err)
 	}
 	out := make(map[int]bool, len(res))
@@ -390,8 +390,8 @@ func (s subscribers) Blocklist(ctx context.Context, ids []int) error {
 	return wrap(err)
 }
 
-func (s subscribers) BlocklistByFilter(ctx context.Context, f store.SubscriberFilter) (int, error) {
-	return s.execByFilter(ctx, f, s.q.BlocklistSubscribersByQuery)
+func (s subscribers) BlocklistByFilter(ctx context.Context, f store.SubscriberFilter, within store.ListScope) (int, error) {
+	return s.execByFilter(ctx, f, s.q.BlocklistSubscribersByQuery, withinArg(within))
 }
 
 func (s subscribers) Delete(ctx context.Context, ids []int, uuids []string) error {
@@ -399,8 +399,17 @@ func (s subscribers) Delete(ctx context.Context, ids []int, uuids []string) erro
 	return wrap(err)
 }
 
-func (s subscribers) DeleteByFilter(ctx context.Context, f store.SubscriberFilter) (int, error) {
-	return s.execByFilter(ctx, f, s.q.DeleteSubscribersByQuery)
+func (s subscribers) DeleteByFilter(ctx context.Context, f store.SubscriberFilter, within store.ListScope) (int, error) {
+	return s.execByFilter(ctx, f, s.q.DeleteSubscribersByQuery, withinArg(within))
+}
+
+// withinArg is upstream's permitted-list argument for the by-query writes:
+// NULL for no limit.
+func withinArg(within store.ListScope) any {
+	if within.All {
+		return nil
+	}
+	return pq.Array(ints(within.IDs))
 }
 
 func (s subscribers) DeleteOrphans(ctx context.Context) (int, error) {

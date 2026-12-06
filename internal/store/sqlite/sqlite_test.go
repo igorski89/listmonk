@@ -84,7 +84,7 @@ func TestSandbox(t *testing.T) {
 		if !errors.As(err, &ie) {
 			t.Errorf("%q: got %v, want *store.InvalidQueryError", expr, err)
 		}
-		_, err = st.Subscribers().DeleteByFilter(ctx, store.SubscriberFilter{Expr: expr})
+		_, err = st.Subscribers().DeleteByFilter(ctx, store.SubscriberFilter{Expr: expr}, store.ListScope{All: true})
 		if !errors.As(err, &ie) {
 			t.Errorf("%q (delete by filter): got %v, want *store.InvalidQueryError", expr, err)
 		}

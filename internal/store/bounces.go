@@ -45,7 +45,8 @@ type BounceStore interface {
 	Get(ctx context.Context, id int, scope ListScope) (models.Bounce, error)
 
 	// BlocklistSubscribers blocklists the subscribers of the matching
-	// bounces and unsubscribes them from all lists.
+	// bounces and unsubscribes them from all lists. Out of an All scope,
+	// only subscribers with no list outside f.Scope (upstream a624ce7c).
 	BlocklistSubscribers(ctx context.Context, f BounceFilter) error
 
 	// Delete deletes the matching bounces; returns how many. Unlike the

@@ -342,7 +342,8 @@ func (s campaigns) DeleteMany(ctx context.Context, f store.CampaignFilter) (int,
 			AND (json_array_length(?6) = 0 OR NOT EXISTS (SELECT 1 FROM json_each(?6) t WHERE t.value NOT IN (SELECT value FROM json_each(campaigns.tags))))
 			AND (?7 = '' OR type = ?7)
 		END)
-		AND (?3 OR EXISTS (SELECT 1 FROM campaign_lists WHERE campaign_id = campaigns.id AND list_id IN (SELECT value FROM json_each(?4))))`,
+		AND (?3 OR (EXISTS (SELECT 1 FROM campaign_lists WHERE campaign_id = campaigns.id AND list_id IN (SELECT value FROM json_each(?4)))
+			AND NOT EXISTS (SELECT 1 FROM campaign_lists WHERE campaign_id = campaigns.id AND list_id NOT IN (SELECT value FROM json_each(?4)))))`,
 		ints(f.IDs), search, f.Scope.All, ints(f.Scope.IDs), strs(f.Statuses), strs(f.Tags), f.Type)
 	if err != nil {
 		return 0, wrap(err)
@@ -351,10 +352,12 @@ func (s campaigns) DeleteMany(ctx context.Context, f store.CampaignFilter) (int,
 	return int(n), nil
 }
 
-func (s campaigns) HasLists(ctx context.Context, id int, listIDs []int) (bool, error) {
+func (s campaigns) HasLists(ctx context.Context, id int, listIDs []int, all bool) (bool, error) {
 	var has bool
 	err := s.r.GetContext(ctx, &has, `SELECT EXISTS (SELECT 1 FROM campaign_lists WHERE campaign_id = ?1
-		AND list_id IN (SELECT value FROM json_each(?2)))`, id, ints(listIDs))
+		AND list_id IN (SELECT value FROM json_each(?2)))
+		AND (NOT ?3 OR NOT EXISTS (SELECT 1 FROM campaign_lists WHERE campaign_id = ?1
+			AND list_id NOT IN (SELECT value FROM json_each(?2))))`, id, ints(listIDs), all)
 	return has, wrap(err)
 }
 

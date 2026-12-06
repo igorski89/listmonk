@@ -191,9 +191,9 @@ func (s campaigns) DeleteMany(ctx context.Context, f store.CampaignFilter) (int,
 	return int(n), nil
 }
 
-func (s campaigns) HasLists(ctx context.Context, id int, listIDs []int) (bool, error) {
+func (s campaigns) HasLists(ctx context.Context, id int, listIDs []int, all bool) (bool, error) {
 	has := false
-	if err := s.q.CampaignHasLists.GetContext(ctx, &has, id, pq.Array(listIDs)); err != nil {
+	if err := s.q.CampaignHasLists.GetContext(ctx, &has, id, pq.Array(listIDs), all); err != nil {
 		return false, wrap(err)
 	}
 	return has, nil
