@@ -69,7 +69,7 @@ Other database access outside models.Queries:
 | `create-list` | Lists.Create |
 | `query-lists` | Lists.Query, Lists.Get |
 | `get-lists` | Lists.All |
-| `get-lists-by-optin` | Lists.ByOptin |
+| `get-lists-by-optin` | Lists.ByOptin (by ID or UUID) |
 | `get-list-types` | Lists.Types |
 | `update-list` | Lists.Update |
 | `update-lists-date` | Lists.Touch |

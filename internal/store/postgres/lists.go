@@ -80,9 +80,9 @@ func (s lists) Query(ctx context.Context, f store.ListFilter, srt store.Sort, p 
 	return out, total, nil
 }
 
-func (s lists) ByOptin(ctx context.Context, ids []int, optin string) ([]models.List, error) {
+func (s lists) ByOptin(ctx context.Context, ids []int, uuids []string, optin string) ([]models.List, error) {
 	rows := []listRow{}
-	if err := s.q.GetListsByOptin.SelectContext(ctx, &rows, optin, pq.Array(ids), nil); err != nil {
+	if err := s.q.GetListsByOptin.SelectContext(ctx, &rows, optin, pq.Array(ids), pq.StringArray(uuids)); err != nil {
 		return nil, wrap(err)
 	}
 	return listModels(rows), nil

@@ -40,8 +40,10 @@ type ListStore interface {
 	// name, status, created_at, updated_at, subscriber_count.
 	Query(ctx context.Context, f ListFilter, s Sort, p Page) ([]models.List, int, error)
 
-	// ByOptin returns those of the given lists that have the opt-in type.
-	ByOptin(ctx context.Context, ids []int, optin string) ([]models.List, error)
+	// ByOptin returns the given lists (by ID, or by UUID if ids is nil)
+	// that have the opt-in type ("single"/"double"; empty = any), ordered
+	// by name.
+	ByOptin(ctx context.Context, ids []int, uuids []string, optin string) ([]models.List, error)
 
 	// Types returns the type ("public"/"private") of each given list,
 	// keyed by the ID or UUID it was asked for.

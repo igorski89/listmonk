@@ -129,13 +129,18 @@ func (s lists) Query(ctx context.Context, f store.ListFilter, srt store.Sort, p 
 	return out, total, nil
 }
 
-func (s lists) ByOptin(ctx context.Context, ids []int, optin string) ([]models.List, error) {
+func (s lists) ByOptin(ctx context.Context, ids []int, uuids []string, optin string) ([]models.List, error) {
 	rows := []listRow{}
-	if ids == nil {
-		return []models.List{}, nil
+	var err error
+	switch {
+	case ids != nil:
+		err = s.r.SelectContext(ctx, &rows, `SELECT * FROM lists WHERE (?1 = '' OR optin = ?1)
+			AND id IN (SELECT value FROM json_each(?2)) ORDER BY name`, optin, ints(ids))
+	case uuids != nil:
+		err = s.r.SelectContext(ctx, &rows, `SELECT * FROM lists WHERE (?1 = '' OR optin = ?1)
+			AND uuid IN (SELECT value FROM json_each(?2)) ORDER BY name`, optin, strs(uuids))
 	}
-	if err := s.r.SelectContext(ctx, &rows, `SELECT * FROM lists WHERE (?1 = '' OR optin = ?1)
-		AND id IN (SELECT value FROM json_each(?2)) ORDER BY name`, optin, ints(ids)); err != nil {
+	if err != nil {
 		return nil, wrap(err)
 	}
 	return listModels(rows), nil

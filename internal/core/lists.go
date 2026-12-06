@@ -59,9 +59,9 @@ func (c *Core) GetList(id int, uuid string) (models.List, error) {
 	return out, nil
 }
 
-// GetListsByOptin returns lists by optin type.
-func (c *Core) GetListsByOptin(ids []int, optinType string) ([]models.List, error) {
-	out, err := c.st.Lists().ByOptin(bg, ids, optinType)
+// GetListsByOptin returns lists by IDs or UUIDs, filtered by optin type (empty = any).
+func (c *Core) GetListsByOptin(ids []int, uuids []string, optinType string) ([]models.List, error) {
+	out, err := c.st.Lists().ByOptin(bg, ids, uuids, optinType)
 	if err != nil {
 		c.log.Printf("error fetching lists for opt-in: %s", pqErrMsg(err))
 		return nil, echo.NewHTTPError(http.StatusInternalServerError,
