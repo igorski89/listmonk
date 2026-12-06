@@ -36,3 +36,25 @@ func TestQueryOneConn(t *testing.T) {
 		t.Fatalf("got total %d, %d subscribers, lists %s", total, len(out), out[0].Lists)
 	}
 }
+
+// TestExportReadOnly checks that export batches, which carry the caller's
+// raw expression, run in a read-only transaction (upstream 14035ecb).
+func TestExportReadOnly(t *testing.T) {
+	st, _ := openPG(t, store.Options{})
+	ctx := context.Background()
+
+	if _, err := st.Subscribers().Insert(ctx, store.SubscriberInput{Email: "ro@example.com", Name: "RO", Status: "enabled"}, store.ListChange{Status: "confirmed"}); err != nil {
+		t.Fatal(err)
+	}
+	next, err := st.Subscribers().Export(ctx, store.SubscriberFilter{Expr: "current_setting('transaction_read_only') = 'on'"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := next(0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out) != 1 {
+		t.Fatalf("export batch outside a read-only transaction: got %d rows, want 1", len(out))
+	}
+}

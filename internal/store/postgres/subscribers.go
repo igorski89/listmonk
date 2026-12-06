@@ -192,14 +192,17 @@ func (s subscribers) Export(ctx context.Context, f store.SubscriberFilter) (func
 		return nil, err
 	}
 
-	pstmt, err := s.db.PreparexContext(ctx, stmt)
-	if err != nil {
-		return nil, &store.InvalidQueryError{Msg: dbErrMsg(err), Err: err}
-	}
-
+	// Each batch runs in its own read-only transaction: the statement
+	// carries the caller's raw expression (upstream 14035ecb).
 	return func(afterID, limit int) ([]models.SubscriberExport, error) {
+		tx, err := s.txReadOnly(ctx)
+		if err != nil {
+			return nil, wrap(err)
+		}
+		defer tx.Rollback()
+
 		var out []models.SubscriberExport
-		if err := pstmt.Select(&out, pq.Array(listIDs), afterID, pq.Array(subIDs), subStatus, f.Search, limit, f.Status); err != nil {
+		if err := tx.SelectContext(ctx, &out, stmt, pq.Array(listIDs), afterID, pq.Array(subIDs), subStatus, f.Search, limit, f.Status); err != nil {
 			return nil, wrap(err)
 		}
 		return out, nil

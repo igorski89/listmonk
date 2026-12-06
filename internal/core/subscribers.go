@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -167,9 +168,9 @@ func (c *Core) DeleteSubscriberActivity(id int, activityType string) error {
 // on the given criteria in an exportable form. The iterator function returned can be called
 // repeatedly until there are nil subscribers. It's an iterator because exports can be extremely
 // large and may have to be fetched in batches from the DB and streamed somewhere.
-func (c *Core) ExportSubscribers(searchStr, query string, subIDs, listIDs []int, subStatus, subscriberStatus string, batchSize int) (func() ([]models.SubscriberExport, error), error) {
+func (c *Core) ExportSubscribers(ctx context.Context, searchStr, query string, subIDs, listIDs []int, subStatus, subscriberStatus string, batchSize int) (func() ([]models.SubscriberExport, error), error) {
 	f := store.SubscriberFilter{IDs: subIDs, Search: searchStr, Expr: query, ListIDs: listIDs, SubscriptionStatus: subStatus, Status: subscriberStatus}
-	next, err := c.st.Subscribers().Export(bg, f)
+	next, err := c.st.Subscribers().Export(ctx, f)
 	if err != nil {
 		var ie *store.InvalidQueryError
 		if errors.As(err, &ie) {
