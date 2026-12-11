@@ -25,7 +25,7 @@ WORKDIR /admin
 RUN rm -rf node_modules dist && bun install --frozen-lockfile && bun run build
 
 # ---------------------------------------------------------------- binary
-FROM --platform=$BUILDPLATFORM golang:1.27.3-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS build
 ARG LISTMONK_VERSION
 ARG COMMIT
 ARG TARGETOS
