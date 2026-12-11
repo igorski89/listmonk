@@ -359,6 +359,16 @@ match upstream (remaining diffs: upstream's admin UI changes not taken).
 On SQLite, .9 vs .8 differs only in these steps and the opt-in campaign
 links; the OIDC + api_jwt session passes.
 
+### Release .10 (2026-12-11)
+
+- Go 1.27.5 (go.mod and the Dockerfile builder; security fixes in
+  1.27.4 and 1.27.5).
+- `8212f457` scheduled campaign dates in the admin (campaigns table,
+  dashboard) render in the browser's time zone instead of the server's
+  (#3408). Cherry-picked; the campaign-info hunk is skipped because the
+  fork's page doesn't show the schedule line. Checked in a headless
+  browser in UTC, Asia/Kolkata and America/Los_Angeles.
+
 Not taken: the MCP endpoint (`e25b209b`), settings validation
 (`d84f9289`), campaigns with deleted lists (`8f154870`), UI changes.
 
