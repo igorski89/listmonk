@@ -411,6 +411,13 @@ func testTracking(t *testing.T, st store.Store) {
 	clicks, err := T.ExportClicks(ctx, time.Now().Add(-time.Hour), store.Page{Limit: 10})
 	must(t, err)
 	eq(t, len(clicks), 1, "export clicks")
+	// A click without a known campaign (upstream #3428) exports as campaign 0.
+	_, err = T.RegisterClick(ctx, l1, "00000000-0000-0000-0000-000000000000", f.anna.UUID)
+	must(t, err)
+	clicks, err = T.ExportClicks(ctx, time.Now().Add(-time.Hour), store.Page{Limit: 10})
+	must(t, err)
+	eq(t, len(clicks), 2, "export clicks, one without a campaign")
+	eq(t, clicks[1].CampaignID, 0, "click without a campaign")
 	views, err = T.ExportViews(ctx, time.Now().Add(-time.Hour), store.Page{Offset: 1, Limit: 10})
 	must(t, err)
 	eq(t, len(views), 1, "export views, offset")
@@ -429,7 +436,7 @@ func testTracking(t *testing.T, st store.Store) {
 	eq(t, n, 2, "delete views")
 	n, err = T.DeleteClicksBefore(ctx, time.Now().Add(time.Hour))
 	must(t, err)
-	eq(t, n, 1, "delete clicks")
+	eq(t, n, 2, "delete clicks")
 }
 
 func testBounces(t *testing.T, st store.Store) {
@@ -498,9 +505,26 @@ func testBounces(t *testing.T, st store.Store) {
 	must(t, err)
 	eq(t, n, 1, "delete by id")
 	must(t, B.DeleteForSubscriber(ctx, store.SubscriberRef{ID: f.cara.ID}))
+	// Within a scope, only bounces of subscribers with no list outside
+	// it: ben and anna are also on pubDouble.
+	ids := []int{}
+	out, _, err = B.Query(ctx, store.BounceFilter{Scope: all}, store.Sort{Field: "created_at"}, store.Page{Limit: 10})
+	must(t, err)
+	for _, o := range out {
+		ids = append(ids, o.ID)
+	}
+	n, err = B.Delete(ctx, store.BounceFilter{All: true, Scope: scope(f.privSingle.ID)})
+	must(t, err)
+	eq(t, n, 0, "scoped delete: subscribers on a list outside the scope")
+	n, err = B.Delete(ctx, store.BounceFilter{IDs: ids, Scope: scope(f.privSingle.ID)})
+	must(t, err)
+	eq(t, n, 0, "scoped delete by id: subscribers on a list outside the scope")
+	n, err = B.Delete(ctx, store.BounceFilter{IDs: ids[:1], Scope: scope(f.privSingle.ID, f.pubDouble.ID)})
+	must(t, err)
+	eq(t, n, 1, "scoped delete by id: all lists in scope")
 	n, err = B.Delete(ctx, store.BounceFilter{All: true, Scope: all})
 	must(t, err)
-	eq(t, n, 3, "delete all remaining (ben's two, anna's)")
+	eq(t, n, 2, "delete all remaining")
 }
 
 func out0(t *testing.T, B store.BounceStore) models.Bounce {

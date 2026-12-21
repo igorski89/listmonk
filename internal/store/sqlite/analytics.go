@@ -505,7 +505,10 @@ func (s bounces) Delete(ctx context.Context, f store.BounceFilter) (int, error) 
 	if f.All {
 		ids = nil
 	}
-	res, err := s.w.ExecContext(ctx, `DELETE FROM bounces WHERE `+bounceWhere,
+	// Deleting is global too (upstream f1ab6959): no list outside the scope.
+	res, err := s.w.ExecContext(ctx, `DELETE FROM bounces WHERE `+bounceWhere+`
+		AND (?6 OR NOT EXISTS (SELECT 1 FROM subscriber_lists WHERE subscriber_id = bounces.subscriber_id
+			AND list_id NOT IN (SELECT value FROM json_each(?7))))`,
 		ints(ids), f.All, f.CampaignID, f.Source, f.Type, f.Scope.All, ints(f.Scope.IDs))
 	if err != nil {
 		return 0, wrap(err)

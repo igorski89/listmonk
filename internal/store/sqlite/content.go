@@ -284,7 +284,7 @@ func (s tracking) ExportViews(ctx context.Context, since time.Time, p store.Page
 
 func (s tracking) ExportClicks(ctx context.Context, since time.Time, p store.Page) ([]models.CampaignClickExport, error) {
 	var out []models.CampaignClickExport
-	if err := s.r.SelectContext(ctx, &out, `SELECT k.campaign_id, COALESCE(c.uuid, '') AS campaign_uuid, COALESCE(c.name, '') AS campaign_name,
+	if err := s.r.SelectContext(ctx, &out, `SELECT COALESCE(k.campaign_id, 0) AS campaign_id, COALESCE(c.uuid, '') AS campaign_uuid, COALESCE(c.name, '') AS campaign_name,
 		COALESCE(k.subscriber_id, 0) AS subscriber_id, COALESCE(s.uuid, '') AS subscriber_uuid, COALESCE(s.email, '') AS email,
 		COALESCE(s.name, '') AS subscriber_name, l.url, k.created_at
 		FROM link_clicks k LEFT JOIN campaigns c ON (c.id = k.campaign_id) LEFT JOIN links l ON (l.id = k.link_id)
