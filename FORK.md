@@ -400,8 +400,10 @@ Cherry-picked with `-x` (upstream authors kept):
 Checks: storetest cases for both ports on both backends (they fail
 without the fixes on each). Parity session: password/e-mail/TOTP with
 no, a wrong and the current password, other sessions after TOTP enable
-and after an admin disables a user, a tx message to two recipients, and
-a list-scoped manager's bulk bounce delete with the admin's call as the
+and after an admin disables a user, an e-mail change completed through the
+mailed link (the other session ends, the current one stays), the
+profile page and a name change for an OIDC user, a tx message to two
+recipients, and a list-scoped manager's bulk bounce delete with the admin's call as the
 positive control. Against .10 on Postgres and on SQLite only these steps,
 the profile page and the masked list names differ (plus clock and
 hidden-input-order noise); the OIDC + api_jwt session is unchanged.
@@ -409,7 +411,11 @@ Browser (headless): the profile page sends the current password for
 password, e-mail and TOTP changes; a campaign body round-tripped through
 the rich text editor keeps UnsubscribeURL, OptinURL, MessageURL,
 TrackView and @TrackLink links exactly as .10 does, and drops `onerror`
-and `javascript:` URLs. (Both .10 and .11 turn the quotes of
+and `javascript:` URLs. Ordinary formatting (inline styles, tables,
+sizes, image attributes, heading ids) comes back as in .10; the one
+difference is that DOMPurify drops `target="_blank"` from links (the
+editor has no new-tab option, so only pasted/HTML-edited links had
+it; upstream behaves the same). (Both .10 and .11 turn the quotes of
 `{{ TrackLink "..." }}` inside an href into `&quot;`, which then fails
 to compile; use `url@TrackLink` in the rich text editor.)
 

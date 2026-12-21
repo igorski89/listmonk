@@ -211,6 +211,9 @@ set_oidc("settings-oidc-on", enabled=True, provider_name="Keycloak", provider_ur
 br = oidc_login("alice", "alice", "alicepass")
 api("alice-profile", "GET", "/api/profile", opener=br)
 api("alice-lists", "GET", "/api/lists?minimal=true&per_page=all", opener=br)
+# The profile page and a name change work for an OIDC user (no password fields).
+api("alice-profile-page", "GET", "/admin/user/profile", opener=br)
+api("alice-profile-update", "PUT", "/api/profile", {"name": "Alice Profile"}, opener=br)
 api("alice-logout", "POST", "/api/logout", opener=br)
 api("alice-after-logout", "GET", "/api/profile", opener=br)
 oidc_login("frank-no-autocreate", "frank", "frankpass")

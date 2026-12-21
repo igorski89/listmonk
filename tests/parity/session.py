@@ -454,6 +454,23 @@ call("session-totp-enable", "PUT", "/api/users/1/twofa", {"secret": TOTP_SECRET,
 call("session-third-browser-after-totp", "GET", "/api/profile", auth=False, opener=br3)
 call("session-current-after-totp", "GET", "/api/profile", auth=False, opener=br1)
 call("session-totp-disable", "DELETE", "/api/users/1/twofa", {"password": "adminpass456"}, auth=False, opener=br1)
+# A completed e-mail change ends the user's other sessions (b16e930e).
+br5 = cookie_opener()
+call("login-fifth-browser", "POST", "/admin/login", form={"username": "admin", "password": "adminpass456", "next": "/admin"}, auth=False, opener=br5)
+call("session-email-change", "POST", "/api/profile/email", {"email": "admin-new@example.com", "password": "adminpass456"}, auth=False, opener=br1)
+token = ""
+for _ in range(60):
+    with urllib.request.urlopen(MAILPIT + "/api/v1/search?query=" + urllib.parse.quote("to:admin-new@example.com")) as r:
+        found = json.loads(r.read())["messages"]
+    if found:
+        with urllib.request.urlopen(MAILPIT + f"/api/v1/message/{found[0]['ID']}") as r:
+            m = re.search(r"verify-email\?token=([A-Za-z0-9_-]+)", (lambda d: (d.get("Text") or "") + (d.get("HTML") or ""))(json.loads(r.read())))
+        token = m.group(1) if m else ""
+        break
+    time.sleep(0.3)
+call("session-email-verify", "POST", "/admin/verify-email", form={"token": token}, auth=False, opener=br1, raw=True)
+call("session-fifth-browser-after-email", "GET", "/api/profile", auth=False, opener=br5)
+call("session-current-after-email", "GET", "/api/profile", auth=False, opener=br1)
 # An admin disabling a user ends that user's sessions (8b21d4e8).
 br4 = cookie_opener()
 call("login-editor", "POST", "/admin/login", form={"username": "editor", "password": "editorpass123", "next": "/admin"}, auth=False, opener=br4)
