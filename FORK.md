@@ -372,6 +372,52 @@ links; the OIDC + api_jwt session passes.
 Not taken: the MCP endpoint (`e25b209b`), settings validation
 (`d84f9289`), campaigns with deleted lists (`8f154870`), UI changes.
 
+### Release .11 (2026-12-21): upstream security fixes to `1c53af73`
+
+Cherry-picked with `-x` (upstream authors kept):
+
+- Account security: changing the password, the e-mail or turning on
+  TOTP needs the current password (`4215a1ce`, `6e6b6065`; these routes
+  are password-login only, so OIDC users don't see them). Sessions end
+  when an admin changes a user's password, disables them or turns off
+  password login (`8b21d4e8`, `f5ea5aee`), and the user's other sessions
+  end on TOTP on/off and after an e-mail change (`8b21d4e8`,
+  `b16e930e`).
+- `f1ab6959` bulk bounce delete needs access to all of a subscriber's
+  lists (like a624ce7c). SQLite port: `bounces.Delete` gets the same
+  no-list-outside-the-scope clause as blocklisting by bounces.
+- `d9a7f2fb` a tx message to several recipients renders per recipient
+  (the first recipient's subject/body was reused).
+- `895b0c60` the post-login redirect keeps its escaping.
+- `8abbe135` import stats, logs and stop are bound to the user who
+  started the import (admins with lists:manage_all see all); restricted
+  list names are masked in campaign responses too.
+- `a7b57f8c` clicks export with a click that has no campaign. SQLite
+  port: `COALESCE(k.campaign_id, 0)`.
+- `4ae3ddb7` HTML set or pasted into the rich text editor goes through
+  DOMPurify (new frontend dependency).
+
+Checks: storetest cases for both ports on both backends (they fail
+without the fixes on each). Parity session: password/e-mail/TOTP with
+no, a wrong and the current password, other sessions after TOTP enable
+and after an admin disables a user, a tx message to two recipients, and
+a list-scoped manager's bulk bounce delete with the admin's call as the
+positive control. Against .10 on Postgres and on SQLite only these steps,
+the profile page and the masked list names differ (plus clock and
+hidden-input-order noise); the OIDC + api_jwt session is unchanged.
+Browser (headless): the profile page sends the current password for
+password, e-mail and TOTP changes; a campaign body round-tripped through
+the rich text editor keeps UnsubscribeURL, OptinURL, MessageURL,
+TrackView and @TrackLink links exactly as .10 does, and drops `onerror`
+and `javascript:` URLs. (Both .10 and .11 turn the quotes of
+`{{ TrackLink "..." }}` inside an href into `&quot;`, which then fails
+to compile; use `url@TrackLink` in the rich text editor.)
+
+Not taken: `1c53af73` (subscriber lists in campaign sends; needs a
+SQLite send-query port), `7b9347c4`, `ef4ad1ed`, `cee5313e`, `1ee9f9f7`,
+translations and docs. `619777f1`/`f77400ef` were already fixed in the
+fork (`90061ea3`).
+
 ### upstream master `e02fe0e3` (2026-11-24)
 
 5 commits, merged unchanged (no store-layer work needed): login attempts
