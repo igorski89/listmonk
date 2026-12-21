@@ -9,6 +9,8 @@ must not change.
 usage: session.py <api-token> <outdir>
 """
 import base64
+import hashlib
+import hmac
 import json
 import os
 import re
@@ -111,6 +113,15 @@ def call(name, method, path, body=None, form=None, files=None, auth=True, raw=Fa
                 f.write(f"location {loc}\n")
             f.write("\n" + shown + "\n")
     return status, parsed
+
+
+def totp(secret, step=30):
+    """RFC 6238 TOTP code (SHA-1, 6 digits) for a base32 secret."""
+    key = base64.b32decode(secret)
+    msg = int(time.time() // step).to_bytes(8, "big")
+    h = hmac.new(key, msg, hashlib.sha1).digest()
+    o = h[-1] & 0x0F
+    return "%06d" % ((int.from_bytes(h[o:o + 4], "big") & 0x7FFFFFFF) % 1000000)
 
 
 def data(r):
@@ -262,6 +273,8 @@ call("tpl-set-default", "PUT", f"/api/templates/{t_camp}/default")
 call("tpl-delete-default", "DELETE", f"/api/templates/{t_camp}")
 call("tpl-set-default-back", "PUT", "/api/templates/1/default")
 call("tx-send", "POST", "/api/tx", {"subscriber_email": "ben@example.com", "template_id": t_tx, "data": {"x": 1}})
+# Several recipients: each gets their own rendered subject and body (upstream d9a7f2fb).
+call("tx-send-multi", "POST", "/api/tx", {"subscriber_emails": ["ben@example.com", "cara@example.com"], "template_id": t_tx, "data": {"x": 2}})
 
 # ---------------------------------------------------------------- media
 png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
@@ -423,8 +436,36 @@ call("login-second-browser", "POST", "/admin/login", form={"username": "admin", 
 call("session-profile", "GET", "/api/profile", auth=False, opener=br1)
 call("session-lists", "GET", "/api/lists?minimal=true&per_page=all", auth=False, opener=br1)
 call("session-profile-update", "PUT", "/api/profile", {"name": "Admin A", "email": "admin@listmonk", "password": ""}, auth=False, opener=br1)
-call("session-profile-password", "PUT", "/api/profile", {"name": "Admin A", "email": "admin@listmonk", "password": "adminpass456"}, auth=False, opener=br1)
+# Changing the password needs the current one (upstream 4215a1ce).
+call("session-profile-password-no-current", "PUT", "/api/profile", {"name": "Admin A", "email": "admin@listmonk", "password": "adminpass456"}, auth=False, opener=br1)
+call("session-profile-password-wrong-current", "PUT", "/api/profile", {"name": "Admin A", "email": "admin@listmonk", "password": "adminpass456", "current_password": "wrongpass123"}, auth=False, opener=br1)
+call("session-profile-password", "PUT", "/api/profile", {"name": "Admin A", "email": "admin@listmonk", "password": "adminpass456", "current_password": "adminpass123"}, auth=False, opener=br1)
 call("session-other-browser-after-password", "GET", "/api/profile", auth=False, opener=br2)
+# E-mail change and TOTP need the password (upstream 6e6b6065, 4215a1ce);
+# turning TOTP on or off ends the user's other sessions (8b21d4e8).
+call("session-email-change-no-password", "POST", "/api/profile/email", {"email": "admin-new@example.com"}, auth=False, opener=br1)
+call("session-email-change-wrong-password", "POST", "/api/profile/email", {"email": "admin-new@example.com", "password": "wrongpass123"}, auth=False, opener=br1)
+br3 = cookie_opener()
+call("login-third-browser", "POST", "/admin/login", form={"username": "admin", "password": "adminpass456", "next": "/admin"}, auth=False, opener=br3)
+TOTP_SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
+call("session-totp-enable-no-password", "PUT", "/api/users/1/twofa", {"secret": TOTP_SECRET, "code": totp(TOTP_SECRET)}, auth=False, opener=br1)
+call("session-totp-enable-wrong-password", "PUT", "/api/users/1/twofa", {"secret": TOTP_SECRET, "code": totp(TOTP_SECRET), "password": "wrongpass123"}, auth=False, opener=br1)
+call("session-totp-enable", "PUT", "/api/users/1/twofa", {"secret": TOTP_SECRET, "code": totp(TOTP_SECRET), "password": "adminpass456"}, auth=False, opener=br1)
+call("session-third-browser-after-totp", "GET", "/api/profile", auth=False, opener=br3)
+call("session-current-after-totp", "GET", "/api/profile", auth=False, opener=br1)
+call("session-totp-disable", "DELETE", "/api/users/1/twofa", {"password": "adminpass456"}, auth=False, opener=br1)
+# An admin disabling a user ends that user's sessions (8b21d4e8).
+br4 = cookie_opener()
+call("login-editor", "POST", "/admin/login", form={"username": "editor", "password": "editorpass123", "next": "/admin"}, auth=False, opener=br4)
+call("session-editor-profile", "GET", "/api/profile", auth=False, opener=br4)
+call("user-disable", "PUT", f"/api/users/{u1}",
+     {"username": "editor", "email": "editor2@example.com", "name": "Ed B", "type": "user",
+      "password_login": True, "password": "", "user_role_id": r_user, "list_role_id": None, "status": "disabled"})
+call("session-editor-after-disable", "GET", "/api/profile", auth=False, opener=br4)
+call("user-enable", "PUT", f"/api/users/{u1}",
+     {"username": "editor", "email": "editor2@example.com", "name": "Ed B", "type": "user",
+      "password_login": True, "password": "", "user_role_id": r_user, "list_role_id": None, "status": "enabled"})
+call("session-editor-after-enable", "GET", "/api/profile", auth=False, opener=br4)
 call("session-logout", "POST", "/api/logout", auth=False, opener=br1)
 call("session-after-logout", "GET", "/api/profile", auth=False, opener=br1)
 call("login-old-password", "POST", "/admin/login", form={"username": "admin", "password": "adminpass123", "next": "/admin"}, auth=False, opener=br2)
@@ -515,6 +556,12 @@ if isinstance(rm, dict):
     # Positive control: the same call by the admin does blocklist it.
     call("scope-bounce-blocklist-admin", "PUT", "/api/bounces/blocklist?source=scope")
     call("scope-shared-after-admin-bounce", "GET", f"/api/subscribers/{shared}")
+    # Bulk bounce delete is global too (upstream f1ab6959): the manager's
+    # call leaves the shared subscriber's bounce, the admin's removes it.
+    call("scope-bounces-delete-all", "DELETE", "/api/bounces?all=true&source=scope", auth=mauth)
+    call("scope-shared-bounces-after-delete", "GET", f"/api/subscribers/{shared}/bounces")
+    call("scope-bounces-delete-all-admin", "DELETE", "/api/bounces?all=true&source=scope")
+    call("scope-shared-bounces-after-admin-delete", "GET", f"/api/subscribers/{shared}/bounces")
 
     # Campaigns on l4 only and on l4 + l3.
     camp = {"subject": "Scoped", "from_email": "Parity <parity@example.com>", "content_type": "richtext",
