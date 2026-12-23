@@ -195,6 +195,15 @@ func (s subscribers) Export(ctx context.Context, f store.SubscriberFilter) (func
 	// Each batch runs in its own read-only transaction: the statement
 	// carries the caller's raw expression (upstream 14035ecb).
 	return func(afterID, limit int) ([]models.SubscriberExport, error) {
+		// A custom expression's plan can change with the cursor, so check
+		// its tables again for every batch after the first (upstream 63af8992).
+		if f.Expr != "" && afterID != 0 {
+			if err := validateQueryTables(ctx, s.db, stmt, allowedSubQueryTables,
+				pq.Array(listIDs), afterID, pq.Array(subIDs), subStatus, f.Search, limit, f.Status); err != nil {
+				return nil, &store.InvalidQueryError{Msg: err.Error(), Err: err}
+			}
+		}
+
 		tx, err := s.txReadOnly(ctx)
 		if err != nil {
 			return nil, wrap(err)

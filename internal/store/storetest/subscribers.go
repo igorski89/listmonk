@@ -399,6 +399,22 @@ func testSubscriberFilters(t *testing.T, st store.Store, fx Fixtures) {
 	b3, err := next(b2[0].ID, 2)
 	must(t, err)
 	eq(t, len(b3), 0, "export done")
+	// An expression is checked again on later batches; a valid one still
+	// pages through to the end.
+	next, err = S.Export(ctx, store.SubscriberFilter{Expr: "subscribers.id > 0"})
+	must(t, err)
+	var all4 []models.SubscriberExport
+	for afterID := 0; ; {
+		b, err := next(afterID, 1)
+		must(t, err)
+		if len(b) == 0 {
+			break
+		}
+		all4 = append(all4, b...)
+		afterID = b[len(b)-1].ID
+	}
+	eq(t, len(all4), 4, "export with an expression, one per batch")
+
 	next, err = S.Export(ctx, store.SubscriberFilter{IDs: []int{f.dan.ID, f.cara.ID}})
 	must(t, err)
 	b1, err = next(0, 10)
