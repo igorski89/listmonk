@@ -35,8 +35,7 @@ type TemplateStore interface {
 	Update(ctx context.Context, id int, t TemplateInput) (models.Template, error)
 
 	// SetDefault makes a template of type "campaign" the default one.
-	// (Upstream clears the old default even if id isn't such a template;
-	// stores should keep that until the conformance suite decides.)
+	// ErrNotFound if there is no such template; the old default is kept.
 	SetDefault(ctx context.Context, id int) error
 
 	// Delete deletes a template unless it is the default or the last one

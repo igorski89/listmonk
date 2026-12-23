@@ -63,8 +63,14 @@ func (s templates) Update(ctx context.Context, id int, t store.TemplateInput) (m
 }
 
 func (s templates) SetDefault(ctx context.Context, id int) error {
-	_, err := s.q.SetDefaultTemplate.ExecContext(ctx, id)
-	return wrap(err)
+	res, err := s.q.SetDefaultTemplate.ExecContext(ctx, id)
+	if err != nil {
+		return wrap(err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return store.ErrNotFound
+	}
+	return nil
 }
 
 func (s templates) Delete(ctx context.Context, id int) error {
