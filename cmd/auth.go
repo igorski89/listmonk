@@ -496,15 +496,17 @@ func (a *App) ResetPage(c *echo.Context) error {
 		return c.Render(http.StatusBadRequest, tplMessage, makeMsgTpl(a.i18n.T("users.resetPassword"), "", a.i18n.T("users.invalidResetLink")))
 	}
 
-	// Validate that the user exists.
-	_, err := a.core.GetUser(0, "", email)
+	user, err := a.core.GetUser(0, "", email)
 	if err != nil {
 		return c.Render(http.StatusBadRequest, tplMessage, makeMsgTpl(a.i18n.T("users.resetPassword"), "", a.i18n.T("users.invalidResetLink")))
+	}
+	if !canResetPassword(user) {
+		return c.Render(http.StatusForbidden, tplMessage, makeMsgTpl(a.i18n.T("users.resetPassword"), "", a.i18n.T("users.invalidLogin")))
 	}
 
 	// Process the reset password request form with the new passwords.
 	if c.Request().Method == http.MethodPost {
-		return a.doResetPassword(c, token, email)
+		return a.doResetPassword(c, token, user)
 	}
 
 	// Render the reset password form for GET request.
@@ -806,14 +808,9 @@ func (a *App) doForgotPassword(c *echo.Context) error {
 		return c.Render(http.StatusOK, tplMessage, makeMsgTpl(a.i18n.T("users.resetPassword"), "", a.i18n.T("users.resetLinkSent")))
 	}
 
-	// Get the user by email.
+	// Give the same response for unknown and ineligible accounts to prevent enumeration.
 	user, err := a.core.GetUser(0, "", email)
-	if err != nil {
-		return c.Render(http.StatusOK, tplMessage, makeMsgTpl(a.i18n.T("users.resetPassword"), "", a.i18n.T("users.resetLinkSent")))
-	}
-
-	// If the password login is disabled, do not proceed, but show success message to prevent email enumeration.
-	if !user.PasswordLogin {
+	if err != nil || !canResetPassword(user) {
 		return c.Render(http.StatusOK, tplMessage, makeMsgTpl(a.i18n.T("users.resetPassword"), "", a.i18n.T("users.resetLinkSent")))
 	}
 
@@ -867,8 +864,9 @@ func (a *App) doForgotPassword(c *echo.Context) error {
 }
 
 // doResetPassword handles the reset password form submission.
-func (a *App) doResetPassword(c *echo.Context, token, email string) error {
+func (a *App) doResetPassword(c *echo.Context, token string, user auth.User) error {
 	var (
+		email     = user.Email.String
 		password  = c.FormValue("password")
 		password2 = c.FormValue("password2")
 	)
@@ -884,17 +882,6 @@ func (a *App) doResetPassword(c *echo.Context, token, email string) error {
 	// Atomically consume only the matching token.
 	if !tmptokens.Match(email, token, true) {
 		return c.Render(http.StatusBadRequest, tplMessage, makeMsgTpl(a.i18n.T("users.resetPassword"), "", a.i18n.T("users.invalidResetLink")))
-	}
-
-	// Get the user.
-	user, err := a.core.GetUser(0, "", email)
-	if err != nil {
-		return c.Render(http.StatusBadRequest, tplMessage, makeMsgTpl(a.i18n.T("users.resetPassword"), "", a.i18n.T("users.invalidResetLink")))
-	}
-
-	// Password login is disabled for the user.
-	if !user.PasswordLogin {
-		return c.Render(http.StatusBadRequest, tplMessage, makeMsgTpl(a.i18n.T("users.resetPassword"), "", a.i18n.T("public.invalidFeature")))
 	}
 
 	user.Password = null.NewString(password, true)
@@ -1096,4 +1083,9 @@ func validateOIDCSettings(set models.Settings, userRoles []auth.Role, listRoles 
 		return fmt.Errorf("OIDC default list role ID %d does not exist", o.DefaultListRoleID.Int)
 	}
 	return validateOIDCRoles(o.Roles, userRoles, listRoles)
+}
+
+// canResetPassword checks if the user may get and use password reset links.
+func canResetPassword(u auth.User) bool {
+	return u.Status == auth.UserStatusEnabled && u.Type == auth.UserTypeUser && u.PasswordLogin
 }
