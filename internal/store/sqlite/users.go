@@ -196,7 +196,7 @@ func (s users) UpdateProfile(ctx context.Context, id int, u auth.User) error {
 	}
 	res, err := s.w.ExecContext(ctx, `UPDATE users SET name = ?2,
 		password = (CASE WHEN ?3 THEN COALESCE(?4, password) ELSE NULL END)
-		WHERE id = ?1`, id, u.Name, u.PasswordLogin, hash)
+		WHERE id = ?1 AND status = 'enabled'`, id, u.Name, u.PasswordLogin, hash)
 	if err != nil {
 		return wrap(err)
 	}

@@ -61,7 +61,7 @@ type UserStore interface {
 	// UpdateProfile is a user editing themselves; only u's Name,
 	// PasswordLogin and Password (empty = keep; PasswordLogin=false clears
 	// it) are used. E-mail changes go through UpdateEmail after
-	// verification. ErrNotFound if missing.
+	// verification. ErrNotFound if missing or not enabled.
 	UpdateProfile(ctx context.Context, id int, u auth.User) error
 
 	// UpdateEmail sets a verified new e-mail: only if the user still has

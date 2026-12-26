@@ -120,6 +120,20 @@ func testUsers(t *testing.T, st store.Store) {
 	must(t, err)
 	isErr(t, U.UpdateProfile(ctx, 9999, auth.User{Name: "x", PasswordLogin: true}), store.ErrNotFound, "profile missing")
 
+	// A disabled user's profile (and password) can't be changed: a reset link
+	// issued before the account was disabled must not work (upstream 99d674db).
+	must(t, U.Update(ctx, edID, auth.User{Name: "Eddie", Email: null.StringFrom("ed@example.com"), PasswordLogin: true, Type: "user", UserRoleID: other.ID, Status: "disabled"}))
+	isErr(t, U.UpdateProfile(ctx, edID, auth.User{Name: "Mallory", PasswordLogin: true, Password: null.StringFrom("resetpass1234")}), store.ErrNotFound, "profile of a disabled user")
+	must(t, U.Update(ctx, edID, auth.User{Name: "Eddie", Email: null.StringFrom("ed@example.com"), PasswordLogin: true, Type: "user", UserRoleID: other.ID, Status: "enabled"}))
+	u, _ = U.Get(ctx, store.UserRef{ID: edID})
+	eq(t, u.Name, "Eddie", "disabled user's profile unchanged")
+	_, err = U.Login(ctx, "editor", "resetpass1234")
+	if err == nil {
+		t.Errorf("disabled user's password was changed")
+	}
+	_, err = U.Login(ctx, "editor", "newpass1234")
+	must(t, err)
+
 	// Verified e-mail change: only from the e-mail it was verified for.
 	isErr(t, U.UpdateEmail(ctx, edID, "stale@example.com", "eddie@example.com"), store.ErrNotFound, "e-mail changed meanwhile")
 	must(t, U.UpdateEmail(ctx, edID, "ed@example.com", "eddie@example.com"))
