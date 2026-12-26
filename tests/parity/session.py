@@ -272,6 +272,12 @@ call("tpl-list-nobody", "GET", "/api/templates?no_body=true")
 call("tpl-set-default", "PUT", f"/api/templates/{t_camp}/default")
 call("tpl-delete-default", "DELETE", f"/api/templates/{t_camp}")
 call("tpl-set-default-back", "PUT", "/api/templates/1/default")
+# A missing or non-campaign template can't become the default, and the
+# current default is kept (upstream 4cf99665).
+call("tpl-set-default-missing", "PUT", "/api/templates/9999/default")
+call("tpl-set-default-tx", "PUT", f"/api/templates/{t_tx}/default")
+call("tpl-list-after-bad-default", "GET", "/api/templates?no_body=true")
+call("tpl-set-default-back-2", "PUT", "/api/templates/1/default", record=False)
 call("tx-send", "POST", "/api/tx", {"subscriber_email": "ben@example.com", "template_id": t_tx, "data": {"x": 1}})
 # Several recipients: each gets their own rendered subject and body (upstream d9a7f2fb).
 call("tx-send-multi", "POST", "/api/tx", {"subscriber_emails": ["ben@example.com", "cara@example.com"], "template_id": t_tx, "data": {"x": 2}})
@@ -310,6 +316,14 @@ call("camp-list-search", "GET", "/api/campaigns?query=two")
 call("camp-list-status", "GET", "/api/campaigns?status=draft&order_by=name&order=asc")
 call("camp-list-tag", "GET", "/api/campaigns?tag=promo")
 call("camp-status-invalid", "PUT", f"/api/campaigns/{c2}/status", {"status": "paused"})
+# An unknown status, or "finished", can't be set through the API (upstream 6ce5ee44).
+c_st = data(call("camp-create-status", "POST", "/api/campaigns",
+                 {"name": "Parity status", "subject": "Status", "from_email": "Parity <parity@example.com>",
+                  "lists": [l3], "content_type": "richtext", "messenger": "email", "type": "regular", "body": "<p>s</p>"}))["id"]
+call("camp-status-finished", "PUT", f"/api/campaigns/{c_st}/status", {"status": "finished"})
+call("camp-status-bogus", "PUT", f"/api/campaigns/{c_st}/status", {"status": "bogus"})
+call("camp-status-after", "GET", f"/api/campaigns/{c_st}?no_body=true")
+call("camp-status-cleanup", "DELETE", f"/api/campaigns/{c_st}")
 call("camp-schedule-no-date", "PUT", f"/api/campaigns/{c2}/status", {"status": "scheduled"})
 call("camp-archive", "PUT", f"/api/campaigns/{c1}/archive",
      {"archive": True, "archive_slug": "parity-one", "archive_template_id": 1, "archive_meta": {"name": "Reader"}})
@@ -445,6 +459,15 @@ call("session-other-browser-after-password", "GET", "/api/profile", auth=False, 
 # turning TOTP on or off ends the user's other sessions (8b21d4e8).
 call("session-email-change-no-password", "POST", "/api/profile/email", {"email": "admin-new@example.com"}, auth=False, opener=br1)
 call("session-email-change-wrong-password", "POST", "/api/profile/email", {"email": "admin-new@example.com", "password": "wrongpass123"}, auth=False, opener=br1)
+# Password checks on the profile share the login attempt limit (10 a minute
+# per username, upstream e019b848). The logins and checks above are 8; the
+# 11th is refused.
+for _ in range(2):
+    call("session-profile-password-throttle-fill", "PUT", "/api/profile",
+         {"name": "Admin A", "email": "admin@listmonk", "password": "adminpass789", "current_password": "wrongpass123"}, auth=False, opener=br1, record=False)
+call("session-profile-password-throttled", "PUT", "/api/profile",
+     {"name": "Admin A", "email": "admin@listmonk", "password": "adminpass456", "current_password": "adminpass456"}, auth=False, opener=br1)
+time.sleep(61)  # let the window pass so the steps below log in on every build
 br3 = cookie_opener()
 call("login-third-browser", "POST", "/admin/login", form={"username": "admin", "password": "adminpass456", "next": "/admin"}, auth=False, opener=br3)
 TOTP_SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
@@ -479,6 +502,12 @@ call("user-disable", "PUT", f"/api/users/{u1}",
      {"username": "editor", "email": "editor2@example.com", "name": "Ed B", "type": "user",
       "password_login": True, "password": "", "user_role_id": r_user, "list_role_id": None, "status": "disabled"})
 call("session-editor-after-disable", "GET", "/api/profile", auth=False, opener=br4)
+# A disabled user gets the same "link sent" page but no mail (upstream 99d674db).
+call("forgot-disabled-user", "POST", "/admin/forgot", form={"email": "editor2@example.com"}, auth=False, raw=True)
+time.sleep(2)
+with urllib.request.urlopen(MAILPIT + "/api/v1/search?query=" + urllib.parse.quote("to:editor2@example.com")) as r:
+    with open(os.path.join(OUT, "api", "zz-forgot-disabled-user-mail.txt"), "w") as f:
+        f.write("reset mails to the disabled user: %d\n" % json.loads(r.read())["messages_count"])
 call("user-enable", "PUT", f"/api/users/{u1}",
      {"username": "editor", "email": "editor2@example.com", "name": "Ed B", "type": "user",
       "password_login": True, "password": "", "user_role_id": r_user, "list_role_id": None, "status": "enabled"})
@@ -585,6 +614,20 @@ if isinstance(rm, dict):
             "messenger": "email", "type": "regular", "body": "<p>scoped</p>", "template_id": t_camp}
     c_own = data(call("scope-camp-own", "POST", "/api/campaigns", dict(camp, name="Scope own", lists=[l4])))["id"]
     c_mixed = data(call("scope-camp-mixed", "POST", "/api/campaigns", dict(camp, name="Scope mixed", lists=[l3, l4])))["id"]
+    # Without templates:get, a campaign can only keep its template or use
+    # the default one (upstream 7b5f2236).
+    call("scope-camp-tpl-create", "POST", "/api/campaigns", dict(camp, name="Scope tpl", lists=[l4]), auth=mauth)
+    c_def = data(call("scope-camp-default-tpl-create", "POST", "/api/campaigns",
+                      {k: v for k, v in dict(camp, name="Scope default tpl", lists=[l4]).items() if k != "template_id"}, auth=mauth))
+    call("scope-camp-tpl-switch", "PUT", f"/api/campaigns/{c_own}", dict(camp, name="Scope own", lists=[l4], template_id=1), auth=mauth)
+    call("scope-camp-tpl-preview", "POST", f"/api/campaigns/{c_own}/preview",
+         form={"template_id": 1, "content_type": "richtext", "body": "<p>x</p>"}, auth=mauth)
+    call("scope-camps-tpl-cleanup", "DELETE", "/api/campaigns?query=" + urllib.parse.quote("Scope tpl"), record=False)
+    call("scope-camps-default-tpl-cleanup", "DELETE", "/api/campaigns?query=" + urllib.parse.quote("Scope default"), record=False)
+    # A subscriber on no lists needs lists:manage_all (upstream a0b58538).
+    call("scope-sub-nolists", "POST", "/api/subscribers",
+         {"email": "scope-nolists@example.com", "name": "Zebrascope None", "status": "enabled", "lists": []}, auth=mauth)
+    call("scope-sub-nolists-cleanup", "POST", "/api/subscribers/query/delete", {"query": "subscribers.email = 'scope-nolists@example.com'", "list_ids": []}, record=False)
     for cid, nm in [(c_mixed, "mixed"), (c_own, "own")]:
         call(f"scope-camp-{nm}-get", "GET", f"/api/campaigns/{cid}", auth=mauth)
         call(f"scope-camp-{nm}-put", "PUT", f"/api/campaigns/{cid}",
@@ -614,6 +657,15 @@ call("gc-blocklisted", "DELETE", "/api/maintenance/subscribers/blocklisted")
 call("gc-unconfirmed", "DELETE", "/api/maintenance/subscriptions/unconfirmed?before_date=2100-01-01T00:00:00Z")
 call("analytics-export-views", "GET", "/api/maintenance/analytics/views/export?since=2000-01-01T00:00:00Z")
 call("analytics-export-clicks", "GET", "/api/maintenance/analytics/clicks/export?since=2000-01-01T00:00:00Z")
+# Exporting analytics also needs all campaigns and all subscribers (upstream 7b5f2236).
+r_mnt = data(call("role-maint-create", "POST", "/api/roles/users",
+                  {"name": "Maintainer", "permissions": ["settings:maintain", "campaigns:get_analytics"]}))["id"]
+um = data(call("user-api-maint-create", "POST", "/api/users",
+               {"username": "maint", "type": "api", "name": "Maint", "user_role_id": r_mnt, "status": "enabled"}))
+call("maint-analytics-export", "GET", "/api/maintenance/analytics/views/export?since=2000-01-01T00:00:00Z",
+     auth="Basic " + base64.b64encode(f"maint:{um['password']}".encode()).decode())
+call("user-api-maint-delete", "DELETE", f"/api/users/{um['id']}")
+call("role-maint-delete", "DELETE", f"/api/roles/{r_mnt}")
 call("gc-views", "DELETE", "/api/maintenance/analytics/views?before_date=2000-01-01T00:00:00Z")
 call("camp-delete", "DELETE", f"/api/campaigns/{c2}")
 call("camps-delete-query", "DELETE", "/api/campaigns?query=Optin")
