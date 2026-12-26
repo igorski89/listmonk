@@ -424,6 +424,23 @@ SQLite send-query port), `7b9347c4`, `ef4ad1ed`, `cee5313e`, `1ee9f9f7`,
 translations and docs. `619777f1`/`f77400ef` were already fixed in the
 fork (`90061ea3`).
 
+### Release .13 (2026-12-26): visual template editor media picker
+
+- `7b9347c4` (cherry-picked with `-x`) "Select media" in the visual
+  template editor opens the media picker and inserts the chosen image
+  (it did nothing before).
+
+Checks: headless browser on SQLite. A visual template with an image
+block: select the block, "Select media", pick an upload, "Insert". The
+dialog closes, the canvas shows the image, and the saved body and body
+source carry its URL. The same test without the commit fails, because
+the dialog is missing.
+
+Not taken: `017db17c` (zod 3 to 4 in the visual editor; CVE-2023-54404
+is rejected on CVE.org, OSV still lists zod up to 4.6.7, and zod runs
+only in the admin's browser) and `1d60548e` (editor built from source),
+which it needs.
+
 ### Release .12 (2026-12-26): upstream fixes to `154a9a1c`
 
 Cherry-picked with `-x` (upstream authors kept):
