@@ -424,6 +424,61 @@ SQLite send-query port), `7b9347c4`, `ef4ad1ed`, `cee5313e`, `1ee9f9f7`,
 translations and docs. `619777f1`/`f77400ef` were already fixed in the
 fork (`90061ea3`).
 
+### Release .12 (2026-12-26): upstream fixes to `154a9a1c`
+
+Cherry-picked with `-x` (upstream authors kept):
+
+- `e019b848` password checks on the profile (password, e-mail and TOTP
+  changes) share the login limit of 10 attempts a minute per username,
+  and a wrong one says "Invalid login or password". Pending reset and
+  e-mail change links are revoked when the password or e-mail changes or
+  the user is disabled.
+- `99d674db` disabled users get no reset mail (same page as for an
+  unknown address) and their reset links are refused. SQLite port:
+  `users.UpdateProfile` only updates enabled users.
+- `7b5f2236` choosing a campaign template (create, update, preview,
+  test, archive) needs templates:get, otherwise only the current or the
+  default template; analytics export needs campaigns:get_analytics,
+  campaigns:get_all and subscribers:get_all (the maintenance page hides
+  it otherwise).
+- `4cf99665` a missing or non-campaign template can't become the default
+  and the current default is kept (it was cleared); test mails use the
+  selected template. Store port: both stores' `SetDefault` return
+  ErrNotFound (400).
+- `a0b58538` a subscriber on no lists needs lists:manage_all.
+- `63af8992` (Postgres store) a custom export expression is checked
+  again on every batch; SQLite already sandboxes every batch.
+- `6ce5ee44` only the `UpdateCampaignStatus` part: an unknown status or
+  "finished" is a 400 (Postgres gave a 500, SQLite stored "finished").
+- `5f672984`, `a479b572` (`pipe.go` part; the fork has no
+  settings_validation.go) sliding window fixes; `2549006a` hCaptcha
+  fails closed; `df9cb1ed` SendGrid "blocked" is a soft bounce;
+  `0f5f0c0f` stable users sort (SQLite had it).
+
+Checks: storetest cases for the SetDefault and UpdateProfile ports and a
+one-per-batch export with an expression, on both backends (the first two
+fail without the fixes on each). Parity session: default on a missing
+and a tx template, "finished" and unknown campaign status, the 11th
+admin password check refused (then a 61 s pause), a disabled user's
+forgot-password (no mail), a list-scoped manager creating a campaign with
+another or the default template, switching and previewing templates,
+creating a subscriber on no lists, and analytics export without
+campaigns:get_all. Against .11 on Postgres and on SQLite only these
+steps, the wrong-password message and the ids after them differ (plus
+clock and hidden-input-order noise); the OIDC + api_jwt session is
+unchanged. Browser (headless, SQLite): profile password change with a
+wrong (403) and the right (200) current password; a user without
+templates:get creates and saves a campaign in the UI (default template)
+and can't preview with another template (403); the analytics export is
+hidden for them and visible for the admin; a test mail uses the selected
+template.
+
+Not taken: `b059e84b` (wildcard domain rules at any depth; SGNL has no
+domain lists), `9d2d0ce3` (parameter order only), UI tweaks, docs and
+translations. Passkeys, disabling password login, mandatory 2FA,
+session management, the users page refactor and the audit log need
+schema and SQLite store work: separate decision.
+
 ### upstream master `e02fe0e3` (2026-11-24)
 
 5 commits, merged unchanged (no store-layer work needed): login attempts
