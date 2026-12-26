@@ -85,12 +85,20 @@ func (s templates) Update(ctx context.Context, id int, t store.TemplateInput) (m
 }
 
 func (s templates) SetDefault(ctx context.Context, id int) error {
+	// Only a campaign template can be the default; otherwise keep the old one.
 	// Clear the others first: the unique index allows one default.
 	return s.inTx(ctx, func(tx *sqlx.Tx) error {
+		var ok bool
+		if err := tx.GetContext(ctx, &ok, `SELECT EXISTS (SELECT 1 FROM templates WHERE id = ? AND type = 'campaign')`, id); err != nil {
+			return wrap(err)
+		}
+		if !ok {
+			return store.ErrNotFound
+		}
 		if _, err := tx.ExecContext(ctx, `UPDATE templates SET is_default = false WHERE id != ?`, id); err != nil {
 			return wrap(err)
 		}
-		_, err := tx.ExecContext(ctx, `UPDATE templates SET is_default = true WHERE id = ? AND type = 'campaign'`, id)
+		_, err := tx.ExecContext(ctx, `UPDATE templates SET is_default = true WHERE id = ?`, id)
 		return wrap(err)
 	})
 }

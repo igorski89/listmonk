@@ -67,6 +67,16 @@ func testTemplates(t *testing.T, st store.Store) {
 	must(t, T.SetDefault(ctx, camp.ID))
 	got, _ = T.Get(ctx, camp.ID, true)
 	eq(t, got.IsDefault, true, "set default")
+	must(t, T.SetDefault(ctx, camp.ID))
+	got, _ = T.Get(ctx, camp.ID, true)
+	eq(t, got.IsDefault, true, "set default again")
+
+	// A missing or non-campaign template is refused and the default is kept.
+	for _, id := range []int{9999, tx.ID, vis.ID} {
+		isErr(t, T.SetDefault(ctx, id), store.ErrNotFound, "set default on a non-campaign template")
+		got, _ = T.Get(ctx, camp.ID, true)
+		eq(t, got.IsDefault, true, "default kept")
+	}
 	isErr(t, T.Delete(ctx, camp.ID), store.ErrNotFound, "delete the default")
 	other, err := T.Create(ctx, store.TemplateInput{Name: "Other", Type: "campaign", Body: "o"})
 	must(t, err)
