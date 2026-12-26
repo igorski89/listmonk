@@ -429,10 +429,11 @@ fork (`90061ea3`).
 Cherry-picked with `-x` (upstream authors kept):
 
 - `e019b848` password checks on the profile (password, e-mail and TOTP
-  changes) share the login limit of 10 attempts a minute per username,
-  and a wrong one says "Invalid login or password". Pending reset and
-  e-mail change links are revoked when the password or e-mail changes or
-  the user is disabled.
+  changes) share the login limit of 10 attempts a minute per username
+  (requests without a password count too), and a wrong one says "Invalid
+  login or password". Pending reset and e-mail change links are revoked
+  when the password or e-mail changes or the user is disabled, and an
+  admin changing a user's e-mail now also ends that user's sessions.
 - `99d674db` disabled users get no reset mail (same page as for an
   unknown address) and their reset links are refused. SQLite port:
   `users.UpdateProfile` only updates enabled users.
@@ -460,7 +461,9 @@ one-per-batch export with an expression, on both backends (the first two
 fail without the fixes on each). Parity session: default on a missing
 and a tx template, "finished" and unknown campaign status, the 11th
 admin password check refused (then a 61 s pause), a disabled user's
-forgot-password (no mail), a list-scoped manager creating a campaign with
+forgot-password (no mail), a password reset through the mailed link
+and a login with the new password, a pending reset link after an admin
+changes the password (.11 still accepts it), a list-scoped manager creating a campaign with
 another or the default template, switching and previewing templates,
 creating a subscriber on no lists, and analytics export without
 campaigns:get_all. Against .11 on Postgres and on SQLite only these

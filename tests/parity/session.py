@@ -512,6 +512,38 @@ call("user-enable", "PUT", f"/api/users/{u1}",
      {"username": "editor", "email": "editor2@example.com", "name": "Ed B", "type": "user",
       "password_login": True, "password": "", "user_role_id": r_user, "list_role_id": None, "status": "enabled"})
 call("session-editor-after-enable", "GET", "/api/profile", auth=False, opener=br4)
+
+
+def reset_token(email, seen):
+    """Token from the newest reset mail to email that wasn't in seen (mail IDs)."""
+    for _ in range(60):
+        with urllib.request.urlopen(MAILPIT + "/api/v1/search?query=" + urllib.parse.quote("to:" + email)) as r:
+            found = [m for m in json.loads(r.read())["messages"] if m["ID"] not in seen]
+        if found:
+            seen.add(found[0]["ID"])
+            with urllib.request.urlopen(MAILPIT + f"/api/v1/message/{found[0]['ID']}") as r:
+                d = json.loads(r.read())
+            m = re.search(r"reset\?token=([A-Za-z0-9_-]+)", (d.get("Text") or "") + (d.get("HTML") or ""))
+            return m.group(1) if m else ""
+        time.sleep(0.3)
+    return ""
+
+
+with urllib.request.urlopen(MAILPIT + "/api/v1/search?query=" + urllib.parse.quote("to:editor2@example.com")) as r:
+    seen = {m["ID"] for m in json.loads(r.read())["messages"]}
+# Password reset through the mailed link, then log in with the new password.
+call("reset-forgot", "POST", "/admin/forgot", form={"email": "editor2@example.com"}, auth=False, raw=True)
+rlink = "/admin/reset?" + urllib.parse.urlencode({"token": reset_token("editor2@example.com", seen), "email": "editor2@example.com"})
+call("reset-page", "GET", rlink, auth=False, raw=True)
+call("reset-submit", "POST", rlink, form={"password": "editorpass456", "password2": "editorpass456"}, auth=False, raw=True)
+call("reset-login-new-password", "POST", "/admin/login", form={"username": "editor", "password": "editorpass456", "next": "/admin"}, auth=False, opener=cookie_opener())
+# A pending reset link is revoked when an admin changes the password (upstream e019b848).
+call("reset-forgot-2", "POST", "/admin/forgot", form={"email": "editor2@example.com"}, auth=False, raw=True)
+rlink2 = "/admin/reset?" + urllib.parse.urlencode({"token": reset_token("editor2@example.com", seen), "email": "editor2@example.com"})
+call("reset-admin-sets-password", "PUT", f"/api/users/{u1}",
+     {"username": "editor", "email": "editor2@example.com", "name": "Ed B", "type": "user",
+      "password_login": True, "password": "editorpass789", "user_role_id": r_user, "list_role_id": None, "status": "enabled"})
+call("reset-page-after-admin-change", "GET", rlink2, auth=False, raw=True)
 call("session-logout", "POST", "/api/logout", auth=False, opener=br1)
 call("session-after-logout", "GET", "/api/profile", auth=False, opener=br1)
 call("login-old-password", "POST", "/admin/login", form={"username": "admin", "password": "adminpass123", "next": "/admin"}, auth=False, opener=br2)
