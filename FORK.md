@@ -424,6 +424,59 @@ SQLite send-query port), `7b9347c4`, `ef4ad1ed`, `cee5313e`, `1ee9f9f7`,
 translations and docs. `619777f1`/`f77400ef` were already fixed in the
 fork (`90061ea3`).
 
+### Release .14 (2026-12-30): bounce webhooks, rich text editor, admin page navigation
+
+Cherry-picked with `-x` (upstream author kept) from upstream master
+`f1ab9b37`:
+
+- `2a7d4e8c` the admin closes its error-event stream when a page is
+  hidden and reopens it when a page comes back from the back/forward
+  cache. On HTTP/1.1, cached pages held connections open and admin
+  navigation could stall (#3468).
+- `09235d43` the generic and provider bounce webhooks queue their
+  bounces and answer 202 (503 when the queue is full) instead of 200.
+  Docs hunks dropped (the fork has no docs tree).
+- `249c4889` SES bounces and complaints are written while the request
+  is open. A failed write now returns 500, so SNS retries it; before, SES
+  got 200 and the bounce was lost. Postmark "Blocked" counts as soft, and
+  unknown Postmark types are ignored instead of rejected.
+- `282f5b1c` the rich text editor's link dialog submits as a form again,
+  and tooltips stay out of the authored content. Needed by the next one.
+- `30f8638e` rich text editor: pasted paragraphs stay in the current
+  table cell (through a patched squire-rte 2.4.8, `static/admin/patches`;
+  bun applies it on install, the Docker build copies it); links on
+  images (add, edit, remove); font family; image border and margin;
+  table, row and cell properties; saved custom colours. The one conflict
+  was an import of `urls` from `config.js`, which comes with `311bcff0`
+  (not taken) and is unused here.
+
+Checks: go vet and go test on both backends. SES end to end on SQLite,
+with scratch builds of .14 and .13 that trust a local test certificate
+(not committed). Signed notifications: a known subscriber is recorded
+(200), an unknown one gives 200, a bad signature 400. While the database
+is held locked past the 10 s busy timeout, .14 answers 500 and the
+retry records the bounce; .13 answers 200 and loses it. Parity against
+.13 on Postgres + OIDC and on SQLite: only the five bounce-webhook steps
+(200 to 202), the campaign page's new editor markup and the new editor
+strings differ (plus token, clock and hidden-input-order noise).
+Headless browser on SQLite: paste of text and HTML into a table cell
+stays in that cell and undo restores it; an image link is added, saved,
+edited in place and removed with the image kept; image border and
+margin, a font, a table border, background, width, header row and cell
+padding, and a custom text colour are all saved in the body; the custom
+colour is still offered after a reload. A rich-text body with
+UnsubscribeURL, OptinURL, MessageURL, TrackView and `@TrackLink` links,
+edited and saved, comes back identical on .13 and .14 (`javascript:`
+and `onerror` still dropped). Back and forward through the admin pages
+never stalls on .14; the stall did not reproduce headless on .13
+either, so that check only shows no regression.
+
+Not taken: `311bcff0` (serving under a sub-path; a feature that needs
+the passkey, MCP and settings-validation code the fork lacks, and with
+no bundled security fix) and the docs commits `772008ab`, `f1ab9b37`.
+Upstream #3472 (SNS SignatureVersion 2 rejected) is still open; SGNL's
+topics use version 1.
+
 ### Release .13 (2026-12-26): visual template editor media picker
 
 - `7b9347c4` (cherry-picked with `-x`) "Select media" in the visual
